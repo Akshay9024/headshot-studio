@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import type { KeyboardEvent, PointerEvent } from "react";
+import type { KeyboardEvent, PointerEvent, RefObject } from "react";
 import {
   arrowDelta,
   handleDirection,
@@ -45,10 +45,12 @@ type CropEditorProps = {
   size: Size;
   crop: Rect;
   ratio: number | null;
-  onChange: (crop: Rect) => void;
+  boxRef: RefObject<HTMLDivElement | null>;
+  onEdit: (crop: Rect) => void;
+  onAnnounce: (text: string) => void;
 };
 
-const describeCrop = (crop: Rect) =>
+export const describeCrop = (crop: Rect) =>
   `${crop.width} by ${crop.height} pixels, ${crop.x} from left, ${crop.y} from top`;
 
 function targetOf(element: EventTarget | null): Target {
@@ -56,7 +58,7 @@ function targetOf(element: EventTarget | null): Target {
   return HANDLES.find((entry) => entry.handle === value)?.handle ?? "move";
 }
 
-function clampMessage(target: Target, key: ArrowKey): string | null {
+function clampMessage(target: Target, key: ArrowKey): string {
   if (target === "move") return `At the ${SIDE_NAMES[key]} edge of the image`;
   const { dx: kx, dy: ky } = arrowDelta(key, 1, "move", null);
   const [sx, sy] = handleDirection(target);
@@ -66,23 +68,15 @@ function clampMessage(target: Target, key: ArrowKey): string | null {
   return `Use the ${sx !== 0 ? "left and right" : "up and down"} arrow keys for this edge`;
 }
 
-export function CropEditor({ imageUrl, imageName, size, crop, ratio, onChange }: CropEditorProps) {
+export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onEdit, onAnnounce }: CropEditorProps) {
   const frameRef = useRef<HTMLDivElement>(null);
-  const boxRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
-  const announceTimer = useRef<number | undefined>(undefined);
-  const [announcement, setAnnouncement] = useState("");
+  const [gesturing, setGesturing] = useState(false);
   const hintId = useId();
 
   useEffect(() => {
     boxRef.current?.focus({ preventScroll: true });
-    return () => window.clearTimeout(announceTimer.current);
-  }, []);
-
-  function announce(text: string) {
-    window.clearTimeout(announceTimer.current);
-    announceTimer.current = window.setTimeout(() => setAnnouncement(text), 300);
-  }
+  }, [boxRef]);
 
   /** Image pixels per CSS pixel, and the minimum crop (two handle sizes on screen) in image pixels. */
   function measure() {
@@ -115,6 +109,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, onChange }:
       originY: event.clientY,
       ...metrics,
     };
+    setGesturing(true);
   }
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -127,13 +122,15 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, onChange }:
       (event.clientY - gesture.originY) * gesture.scaleY,
       gesture.minSize,
     );
-    if (!sameRect(next, crop)) onChange(next);
+    if (!sameRect(next, crop)) onEdit(next);
   }
 
   function endGesture(event: PointerEvent<HTMLDivElement>) {
-    if (gestureRef.current?.pointerId !== event.pointerId) return;
+    const gesture = gestureRef.current;
+    if (gesture?.pointerId !== event.pointerId) return;
     gestureRef.current = null;
-    announce(describeCrop(crop));
+    setGesturing(false);
+    if (!sameRect(gesture.start, crop)) onAnnounce(describeCrop(crop));
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -147,12 +144,11 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, onChange }:
     const { dx, dy } = arrowDelta(key, step, target, ratio);
     const next = transform(target, crop, dx, dy, metrics.minSize);
     if (sameRect(next, crop)) {
-      const message = clampMessage(target, key);
-      if (message) announce(message);
+      onAnnounce(clampMessage(target, key));
       return;
     }
-    onChange(next);
-    announce(describeCrop(next));
+    onEdit(next);
+    onAnnounce(describeCrop(next));
   }
 
   const placement = {
@@ -163,7 +159,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, onChange }:
   };
 
   return (
-    <div className="grid size-full place-items-center [container-type:size]">
+    <div className="grid size-full place-items-center @container-size">
       <div
         ref={frameRef}
         className="relative select-none"
@@ -180,7 +176,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, onChange }:
           className="absolute inset-0 size-full"
         />
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute shadow-[0_0_0_9999px_rgb(0_0_0/0.55)]" style={placement} />
+          <div className="absolute shadow-[0_0_0_9999px_rgb(0_0_0/0.6)]" style={placement} />
         </div>
         <div
           ref={boxRef}
@@ -188,7 +184,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, onChange }:
           aria-label="Crop selection"
           aria-describedby={hintId}
           tabIndex={0}
-          className="crop-box absolute"
+          className={`crop-box absolute ${gesturing ? "crop-thirds" : ""}`}
           style={placement}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -205,9 +201,6 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, onChange }:
       <p id={hintId} className="sr-only">
         Drag to move the crop, or drag a corner or edge to resize it. With the keyboard, arrow keys move the
         crop or the focused handle; hold Shift for larger steps.
-      </p>
-      <p aria-live="polite" className="sr-only">
-        {announcement}
       </p>
     </div>
   );

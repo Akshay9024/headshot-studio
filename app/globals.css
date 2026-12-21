@@ -1,5 +1,42 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+/* Neutral graphite so the surround doesn't tint skin tones; amber marks focus and selection only. */
+@theme {
+  --color-stage: #141414;
+  --color-panel: #1b1b1b;
+  --color-raised: #262626;
+  --color-hairline: #2c2c2c;
+  --color-control: #707070;
+  --color-ink: #ededed;
+  --color-ink-muted: #a8a8a8;
+  --color-ink-subtle: #8f8f8f;
+  --color-amber: #f2b441;
+  --color-paper: #f4f3ef;
+  --color-danger: #ff8a80;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+.checkerboard {
+  background: repeating-conic-gradient(#d4d4d4 0 25%, #f4f4f4 0 50%) 0 0 / 12px 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
+
 /* Hit targets reach --half outside the outline and at most a quarter of the crop inside, so the middle stays draggable. */
 .crop-box {
   --handle: 24px;
@@ -18,7 +55,7 @@
 }
 
 .crop-box:focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid var(--color-amber);
   outline-offset: 3px;
 }
 
@@ -41,7 +78,7 @@
 }
 
 .crop-handle:focus-visible::after {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid var(--color-amber);
   outline-offset: 3px;
 }
 
@@ -156,4 +193,22 @@
 }
 .crop-handle[data-handle="w"]::after {
   left: calc(var(--half) - 2.75px);
+}
+
+.crop-thirds::before,
+.crop-thirds::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.crop-thirds::before {
+  background:
+    linear-gradient(to right, transparent calc(100% / 3 - 0.5px), rgb(255 255 255 / 0.45) 0 calc(100% / 3 + 0.5px), transparent 0),
+    linear-gradient(to right, transparent calc(200% / 3 - 0.5px), rgb(255 255 255 / 0.45) 0 calc(200% / 3 + 0.5px), transparent 0);
+}
+.crop-thirds::after {
+  background:
+    linear-gradient(to bottom, transparent calc(100% / 3 - 0.5px), rgb(255 255 255 / 0.45) 0 calc(100% / 3 + 0.5px), transparent 0),
+    linear-gradient(to bottom, transparent calc(200% / 3 - 0.5px), rgb(255 255 255 / 0.45) 0 calc(200% / 3 + 0.5px), transparent 0);
 }

@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent } from "react";
-import { CropControls } from "@/components/crop-controls";
-import { CropEditor } from "@/components/crop-editor";
+import { ASPECT_RATIOS, CropControls, type AspectId } from "@/components/crop-controls";
+import { CropEditor, describeCrop } from "@/components/crop-editor";
+import { StudioHeader } from "@/components/studio-header";
 import { UploadDropzone } from "@/components/upload-dropzone";
-import { sameRect, suggestCrop, type Rect } from "@/lib/crop-geometry";
+import { fitToAspect, sameRect, suggestCrop, type Rect } from "@/lib/crop-geometry";
 import {
   ACCEPTED_TYPES,
   checkImageFile,
@@ -16,6 +17,7 @@ import {
   type ImageKind,
 } from "@/lib/image-file";
 
+const SUGGESTED_ASPECT: AspectId = "4:5";
 const SUGGESTED_RATIO = 4 / 5;
 
 type LoadedImage = {
@@ -27,36 +29,74 @@ type LoadedImage = {
   height: number;
   suggestion: Rect;
 };
-type Pending = { name: string; url: string };
-type Toast = { id: number; tone: "success" | "error"; message: string };
+type Pending = { name: string; url: string | null };
+type ExportResult = { tone: "success" | "error"; message: string };
+/** The last crop the user set by hand (or load/Reset), and the mode it was set in. Presets derive from it. */
+type Framing = { rect: Rect; aspect: AspectId };
+
+const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
+
+function ErrorMessage({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-left text-[13px] text-danger"
+    >
+      <p className="flex-1 py-0.5">{message}</p>
+      <button
+        type="button"
+        onClick={onDismiss}
+        className="shrink-0 rounded px-1.5 py-0.5 text-xs text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-amber"
+      >
+        Dismiss
+      </button>
+    </div>
+  );
+}
 
 export function HeadshotStudio() {
   const [image, setImage] = useState<LoadedImage | null>(null);
   const [crop, setCrop] = useState<Rect | null>(null);
+  const [aspect, setAspect] = useState<AspectId>(SUGGESTED_ASPECT);
   const [format, setFormat] = useState<ExportType>("image/jpeg");
   const [pending, setPending] = useState<Pending | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [toast, setToast] = useState<Toast | null>(null);
+  const [exportResult, setExportResult] = useState<ExportResult | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const [draggingFiles, setDraggingFiles] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cropBoxRef = useRef<HTMLDivElement>(null);
   const loadSeq = useRef(0);
   const ownedUrls = useRef(new Set<string>());
+  const framing = useRef<Framing | null>(null);
+  const dragDepth = useRef(0);
+  const announceTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     const urls = ownedUrls.current;
     const sequence = loadSeq;
+    const timer = announceTimer;
     return () => {
       sequence.current += 1;
+      window.clearTimeout(timer.current);
       urls.forEach((url) => URL.revokeObjectURL(url));
       urls.clear();
     };
   }, []);
 
   useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), toast.tone === "error" ? 8000 : 4000);
+    if (exportResult?.tone !== "success") return;
+    const timer = window.setTimeout(() => setExportResult(null), 6000);
     return () => window.clearTimeout(timer);
-  }, [toast]);
+  }, [exportResult]);
+
+  /** Debounced so key repeat doesn't flood screen readers; clearing first lets identical messages repeat. */
+  function announce(text: string) {
+    window.clearTimeout(announceTimer.current);
+    setAnnouncement("");
+    announceTimer.current = window.setTimeout(() => setAnnouncement(text), 300);
+  }
 
   function release(url: string) {
     URL.revokeObjectURL(url);
@@ -67,13 +107,15 @@ export function HeadshotStudio() {
     if (files.length === 0) return;
     const id = ++loadSeq.current;
     const isCurrent = () => id === loadSeq.current;
-    setPending(null);
+    const fail = (message: string) => {
+      if (!isCurrent()) return;
+      setPending(null);
+      setUploadError(message);
+    };
     setUploadError(null);
-    if (files.length > 1) {
-      setUploadError("Choose one image at a time.");
-      return;
-    }
+    if (files.length > 1) return fail("Choose one image at a time.");
     const [file] = files;
+    setPending({ name: file.name, url: null });
 
     let checked: Awaited<ReturnType<typeof checkImageFile>>;
     try {
@@ -82,10 +124,7 @@ export function HeadshotStudio() {
       checked = { error: `${file.name} couldn't be read. Try choosing it again.` };
     }
     if (!isCurrent()) return;
-    if ("error" in checked) {
-      setUploadError(checked.error);
-      return;
-    }
+    if ("error" in checked) return fail(checked.error);
 
     const url = URL.createObjectURL(file);
     ownedUrls.current.add(url);
@@ -96,93 +135,164 @@ export function HeadshotStudio() {
       await element.decode();
     } catch {
       release(url);
-      if (isCurrent()) {
-        setPending(null);
-        setUploadError(`${file.name} couldn't be decoded. It may be damaged or incomplete.`);
-      }
-      return;
+      return fail(`${file.name} couldn't be decoded. It may be damaged or incomplete.`);
     }
-    if (!isCurrent()) {
+    if (!isCurrent()) return release(url);
+    const size = { width: element.naturalWidth, height: element.naturalHeight };
+    if (!(size.width > 0 && size.height > 0)) {
       release(url);
-      return;
+      return fail(`${file.name} has no usable image dimensions.`);
     }
 
     for (const owned of ownedUrls.current) if (owned !== url) release(owned);
-    const size = { width: element.naturalWidth, height: element.naturalHeight };
     const suggestion = suggestCrop(size, SUGGESTED_RATIO);
+    framing.current = { rect: suggestion, aspect: SUGGESTED_ASPECT };
     setImage({ url, element, name: file.name, kind: checked.kind, ...size, suggestion });
     setCrop(suggestion);
+    setAspect(SUGGESTED_ASPECT);
     setFormat(checked.kind === "jpeg" ? "image/jpeg" : "image/png");
+    setExportResult(null);
     setPending(null);
   }
 
-  function handleDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    void loadFiles(Array.from(event.dataTransfer.files));
+  function handleEdit(next: Rect) {
+    setCrop(next);
+    framing.current = { rect: next, aspect };
+  }
+
+  function handleAspectChange(next: AspectId) {
+    if (!image) return;
+    setAspect(next);
+    const ratio = ASPECT_RATIOS[next];
+    const base = framing.current;
+    // Free keeps the visible crop and only unlocks it.
+    if (ratio === null || !base) return;
+    const rect = base.aspect === next ? base.rect : fitToAspect(base.rect, ratio, image);
+    setCrop(rect);
+    announce(describeCrop(rect));
+  }
+
+  function handleReset() {
+    if (!image) return;
+    framing.current = { rect: image.suggestion, aspect: SUGGESTED_ASPECT };
+    setCrop(image.suggestion);
+    setAspect(SUGGESTED_ASPECT);
+    cropBoxRef.current?.focus({ preventScroll: true });
+    announce(`Reset to AI suggestion. ${describeCrop(image.suggestion)}`);
   }
 
   async function handleExport() {
     if (!image || !crop || exporting || pending) return;
     const snapshot = { image, crop, format };
     setExporting(true);
+    setExportResult(null);
     try {
       const blob = await exportCrop(snapshot.image.element, snapshot.crop, snapshot.format);
       const fileName = exportFileName(snapshot.image.name, snapshot.crop, snapshot.format);
       downloadBlob(blob, fileName);
-      setToast({ id: Date.now(), tone: "success", message: `Exported ${fileName}` });
+      setExportResult({ tone: "success", message: `Download started: ${fileName}` });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Export failed. Please try again.";
-      setToast({ id: Date.now(), tone: "error", message });
+      setExportResult({ tone: "error", message });
     } finally {
       setExporting(false);
     }
   }
 
   const openPicker = () => inputRef.current?.click();
+  const uploadErrorMessage = uploadError && (
+    <ErrorMessage message={uploadError} onDismiss={() => setUploadError(null)} />
+  );
 
   return (
     <div
-      className="flex min-h-dvh flex-col bg-neutral-950 text-neutral-100 lg:h-dvh"
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={handleDrop}
+      className="flex min-h-dvh flex-col md:h-dvh"
+      onDragEnter={(event) => {
+        if (!hasFiles(event)) return;
+        dragDepth.current += 1;
+        setDraggingFiles(true);
+      }}
+      onDragLeave={(event) => {
+        if (!hasFiles(event)) return;
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) setDraggingFiles(false);
+      }}
+      onDragOver={(event) => {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = hasFiles(event) ? "copy" : "none";
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        dragDepth.current = 0;
+        setDraggingFiles(false);
+        if (hasFiles(event)) void loadFiles(Array.from(event.dataTransfer.files));
+      }}
     >
-      <header className="flex items-center justify-between gap-4 border-b border-neutral-800 px-6 py-3">
-        <h1 className="text-sm font-semibold tracking-tight">Headshot Studio</h1>
-        <p className="text-xs text-neutral-400">Runs in your browser. Your photo is never uploaded.</p>
-      </header>
+      <StudioHeader source={image} pending={pending} onReplace={openPicker} />
 
       {image && crop ? (
-        <main className="grid flex-1 grid-rows-[62dvh_auto] lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-1">
-          <section aria-label="Crop editor" className="min-h-0 p-6">
-            <CropEditor
-              key={image.url}
-              imageUrl={image.url}
-              imageName={image.name}
-              size={image}
-              crop={crop}
-              ratio={null}
-              onChange={setCrop}
-            />
-          </section>
-          <aside className="border-t border-neutral-800 lg:overflow-y-auto lg:border-t-0 lg:border-l">
-            <CropControls
-              source={image}
-              pending={pending}
-              uploadError={uploadError}
-              crop={crop}
-              format={format}
-              canReset={!sameRect(crop, image.suggestion)}
-              exporting={exporting}
-              onReplace={openPicker}
-              onReset={() => setCrop(image.suggestion)}
-              onFormatChange={setFormat}
-              onExport={handleExport}
-            />
-          </aside>
-        </main>
+        <>
+          {uploadErrorMessage && <div className="border-b border-hairline bg-panel px-5 py-2">{uploadErrorMessage}</div>}
+          <main className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <section aria-label="Crop editor" className="relative min-h-64 flex-1 p-6">
+              <CropEditor
+                key={image.url}
+                imageUrl={image.url}
+                imageName={image.name}
+                size={image}
+                crop={crop}
+                ratio={ASPECT_RATIOS[aspect]}
+                boxRef={cropBoxRef}
+                onEdit={handleEdit}
+                onAnnounce={announce}
+              />
+              {draggingFiles && (
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-3 grid place-items-center rounded-xl border-2 border-dashed border-amber bg-stage/75"
+                >
+                  <p className="text-sm font-medium text-amber">Drop to replace photo</p>
+                </div>
+              )}
+            </section>
+            <aside
+              aria-label="Crop settings"
+              className="shrink-0 overflow-y-auto border-t border-hairline bg-panel md:max-lg:max-h-[52dvh] lg:border-t-0 lg:border-l"
+            >
+              <CropControls
+                source={image}
+                crop={crop}
+                aspect={aspect}
+                format={format}
+                isSuggested={aspect === SUGGESTED_ASPECT && sameRect(crop, image.suggestion)}
+                exporting={exporting}
+                pendingName={pending?.name ?? null}
+                exportFeedback={
+                  <>
+                    <p role="status" className="text-xs text-ink-muted">
+                      {exportResult?.tone === "success" ? exportResult.message : ""}
+                    </p>
+                    {exportResult?.tone === "error" && (
+                      <ErrorMessage message={exportResult.message} onDismiss={() => setExportResult(null)} />
+                    )}
+                  </>
+                }
+                onAspectChange={handleAspectChange}
+                onFormatChange={setFormat}
+                onReset={handleReset}
+                onExport={handleExport}
+              />
+            </aside>
+          </main>
+        </>
       ) : (
         <main className="grid flex-1 place-items-center p-6">
-          <UploadDropzone pending={pending} error={uploadError} onBrowse={openPicker} />
+          <UploadDropzone
+            draggingFiles={draggingFiles}
+            pendingName={pending?.name ?? null}
+            error={uploadErrorMessage}
+            onBrowse={openPicker}
+          />
         </main>
       )}
 
@@ -199,23 +309,9 @@ export function HeadshotStudio() {
           void loadFiles(files);
         }}
       />
-
-      <div className="pointer-events-none fixed inset-x-0 bottom-6 flex flex-col items-center px-6">
-        <div role="status">
-          {toast?.tone === "success" && (
-            <p key={toast.id} className="rounded-lg bg-neutral-100 px-4 py-2 text-sm text-neutral-900 shadow-lg">
-              {toast.message}
-            </p>
-          )}
-        </div>
-        <div role="alert">
-          {toast?.tone === "error" && (
-            <p key={toast.id} className="rounded-lg bg-red-500 px-4 py-2 text-sm text-white shadow-lg">
-              {toast.message}
-            </p>
-          )}
-        </div>
-      </div>
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
     </div>
   );
 }
