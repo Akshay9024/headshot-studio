@@ -1,1 +1,159 @@
 @import "tailwindcss";
+
+/* Hit targets reach --half outside the outline and at most a quarter of the crop inside, so the middle stays draggable. */
+.crop-box {
+  --handle: 24px;
+  --half: calc(var(--handle) / 2);
+  container-type: size;
+  touch-action: none;
+  cursor: move;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
+
+@media (any-pointer: coarse) {
+  .crop-box {
+    --handle: 44px;
+  }
+}
+
+.crop-box:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 3px;
+}
+
+.crop-handle {
+  --in-x: min(var(--half), 25cqw);
+  --in-y: min(var(--half), 25cqh);
+  position: absolute;
+  touch-action: none;
+}
+
+.crop-handle:focus-visible {
+  outline: none;
+}
+
+.crop-handle::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.7));
+}
+
+.crop-handle:focus-visible::after {
+  outline: 2px solid #38bdf8;
+  outline-offset: 3px;
+}
+
+.crop-handle:is([data-handle="nw"], [data-handle="ne"], [data-handle="se"], [data-handle="sw"]) {
+  width: calc(var(--half) + var(--in-x));
+  height: calc(var(--half) + var(--in-y));
+}
+
+.crop-handle:is([data-handle="nw"], [data-handle="ne"], [data-handle="se"], [data-handle="sw"])::after {
+  width: min(16px, 40cqw);
+  height: min(16px, 40cqh);
+  border: 0 solid #fff;
+}
+
+.crop-handle[data-handle="nw"] {
+  left: calc(-1 * var(--half));
+  top: calc(-1 * var(--half));
+  cursor: nwse-resize;
+}
+.crop-handle[data-handle="nw"]::after {
+  left: calc(var(--half) - 3px);
+  top: calc(var(--half) - 3px);
+  border-left-width: 3px;
+  border-top-width: 3px;
+}
+
+.crop-handle[data-handle="ne"] {
+  right: calc(-1 * var(--half));
+  top: calc(-1 * var(--half));
+  cursor: nesw-resize;
+}
+.crop-handle[data-handle="ne"]::after {
+  right: calc(var(--half) - 3px);
+  top: calc(var(--half) - 3px);
+  border-right-width: 3px;
+  border-top-width: 3px;
+}
+
+.crop-handle[data-handle="se"] {
+  right: calc(-1 * var(--half));
+  bottom: calc(-1 * var(--half));
+  cursor: nwse-resize;
+}
+.crop-handle[data-handle="se"]::after {
+  right: calc(var(--half) - 3px);
+  bottom: calc(var(--half) - 3px);
+  border-right-width: 3px;
+  border-bottom-width: 3px;
+}
+
+.crop-handle[data-handle="sw"] {
+  left: calc(-1 * var(--half));
+  bottom: calc(-1 * var(--half));
+  cursor: nesw-resize;
+}
+.crop-handle[data-handle="sw"]::after {
+  left: calc(var(--half) - 3px);
+  bottom: calc(var(--half) - 3px);
+  border-left-width: 3px;
+  border-bottom-width: 3px;
+}
+
+.crop-handle:is([data-handle="n"], [data-handle="s"]) {
+  left: var(--in-x);
+  right: var(--in-x);
+  height: calc(var(--half) + var(--in-y));
+  cursor: ns-resize;
+}
+.crop-handle:is([data-handle="n"], [data-handle="s"])::after {
+  left: 50%;
+  width: min(20px, 30cqw);
+  height: 4px;
+  border-radius: 2px;
+  background: #fff;
+  translate: -50% 0;
+}
+.crop-handle[data-handle="n"] {
+  top: calc(-1 * var(--half));
+}
+.crop-handle[data-handle="n"]::after {
+  top: calc(var(--half) - 2.75px);
+}
+.crop-handle[data-handle="s"] {
+  bottom: calc(-1 * var(--half));
+}
+.crop-handle[data-handle="s"]::after {
+  bottom: calc(var(--half) - 2.75px);
+}
+
+.crop-handle:is([data-handle="e"], [data-handle="w"]) {
+  top: var(--in-y);
+  bottom: var(--in-y);
+  width: calc(var(--half) + var(--in-x));
+  cursor: ew-resize;
+}
+.crop-handle:is([data-handle="e"], [data-handle="w"])::after {
+  top: 50%;
+  width: 4px;
+  height: min(20px, 30cqh);
+  border-radius: 2px;
+  background: #fff;
+  translate: 0 -50%;
+}
+.crop-handle[data-handle="e"] {
+  right: calc(-1 * var(--half));
+}
+.crop-handle[data-handle="e"]::after {
+  right: calc(var(--half) - 2.75px);
+}
+.crop-handle[data-handle="w"] {
+  left: calc(-1 * var(--half));
+}
+.crop-handle[data-handle="w"]::after {
+  left: calc(var(--half) - 2.75px);
+}

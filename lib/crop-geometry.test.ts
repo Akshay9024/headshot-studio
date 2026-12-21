@@ -103,7 +103,7 @@ test("suggestCrop: valid, ratio-true, centred and upper-placed for any size", ()
   }
 });
 
-test("zero and sub-pixel movement never change the crop", () => {
+test("zero movement and ±0.4 px offsets leave the crop unchanged", () => {
   for (let i = 0; i < 2000; i += 1) {
     const b = randomBounds();
     const start = randomRect(b); // deliberately not ratio-true: the guarantee holds for any crop
@@ -240,6 +240,42 @@ test("resizing is continuous: 1 px of pointer travel never makes an edge jump", 
       );
       previous = current;
     }
+  }
+});
+
+test("reversible edits do not drift when unclamped", () => {
+  const b = { width: 3000, height: 4000 };
+  const suggestion = suggestCrop(b, 4 / 5);
+  let edge = suggestion;
+  let switched = suggestion;
+  for (let i = 0; i < 10; i += 1) {
+    edge = resizeRect(resizeRect(edge, "e", 1, 0, b, 4 / 5, 0), "e", -1, 0, b, 4 / 5, 0);
+    switched = fitToAspect(fitToAspect(switched, 1, b), 4 / 5, b);
+  }
+  assert.deepEqual(edge, suggestion);
+  assert.deepEqual(switched, suggestion);
+
+  const big = { width: 50000, height: 50000 };
+  const centre = (r: Rect) => [r.x + Math.floor(r.width / 2), r.y + Math.floor(r.height / 2)];
+  for (let i = 0; i < 2000; i += 1) {
+    const ratio = pick([4 / 5, 3 / 4, 1]);
+    const other = pick([4 / 5, 3 / 4, 1].filter((r) => r !== ratio));
+    const start = fitToAspect({ x: 20000, y: 20000, width: int(10, 6000), height: int(10, 6000) }, ratio, big);
+    const handle = pick(["n", "e", "s", "w"] as const);
+    const d = int(1, 9);
+    const cycle = (r: Rect) => resizeRect(resizeRect(r, handle, d, d, big, ratio, 0), handle, -d, -d, big, ratio, 0);
+    const once = cycle(start);
+    let repeated = once;
+    let ratioSwitched = start;
+    for (let k = 0; k < 20; k += 1) {
+      repeated = cycle(repeated);
+      ratioSwitched = fitToAspect(fitToAspect(ratioSwitched, other, big), ratio, big);
+    }
+    const context = describe(ratio, other, start, handle, d);
+    // The first cycle may re-derive one side by 1 px; later cycles must be exact.
+    assert.deepEqual(repeated, once, `edge drift ${context}`);
+    assert.deepEqual(centre(repeated), centre(start), `edge centre moved ${context}`);
+    assert.deepEqual(centre(ratioSwitched), centre(start), `ratio centre moved ${context}`);
   }
 });
 

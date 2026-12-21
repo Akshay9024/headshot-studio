@@ -15,8 +15,13 @@ export type ArrowKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
-const signX = (handle: Handle) => (handle.includes("e") ? 1 : handle.includes("w") ? -1 : 0);
-const signY = (handle: Handle) => (handle.includes("s") ? 1 : handle.includes("n") ? -1 : 0);
+/** Outward direction of a handle; each component is -1, 0 or 1. */
+export function handleDirection(handle: Handle): [number, number] {
+  return [
+    handle.includes("e") ? 1 : handle.includes("w") ? -1 : 0,
+    handle.includes("s") ? 1 : handle.includes("n") ? -1 : 0,
+  ];
+}
 
 const CROP_HEIGHT_SHARE = 0.6;
 const FACE_Y_SHARE = 1 / 3;
@@ -71,8 +76,7 @@ export function resizeRect(
   ratio: number | null,
   minSize: number,
 ): Rect {
-  const sx = signX(handle);
-  const sy = signY(handle);
+  const [sx, sy] = handleDirection(handle);
   const min = Math.max(1, Math.ceil(minSize));
   if (ratio === null) return resizeFree(start, sx, sy, dx, dy, bounds, min);
   if (sx !== 0 && sy !== 0) return resizeLockedCorner(start, sx, sy, dx, dy, bounds, ratio, min);
@@ -158,7 +162,7 @@ function resizeLockedEdge(
     const height = heightFor(width);
     return {
       x: sx > 0 ? anchorX : anchorX - width,
-      y: clamp(Math.round(s.y + (s.height - height) / 2), 0, b.height - height),
+      y: recentre(s.y, s.height, height, b.height),
       width,
       height,
     };
@@ -179,11 +183,16 @@ function resizeLockedEdge(
   if (height === s.height) return s;
   const width = widthFor(height);
   return {
-    x: clamp(Math.round(s.x + (s.width - width) / 2), 0, b.width - width),
+    x: recentre(s.x, s.width, width, b.width),
     y: sy > 0 ? anchorY : anchorY - height,
     width,
     height,
   };
+}
+
+/** Keeps the integer centre `start + ⌊size/2⌋` fixed so repeated resizes cannot drift; clamps into the image. */
+function recentre(start: number, size: number, nextSize: number, limit: number): number {
+  return clamp(start + Math.floor(size / 2) - Math.floor(nextSize / 2), 0, limit - nextSize);
 }
 
 /** Clamps to [min, max] widened to include `start`, so clamping alone never moves the crop. */
@@ -212,8 +221,8 @@ export function fitToAspect(rect: Rect, ratio: number, bounds: Size): Rect {
   );
   const width = widthFor(height);
   return {
-    x: clamp(Math.round(rect.x + (rect.width - width) / 2), 0, bounds.width - width),
-    y: clamp(Math.round(rect.y + (rect.height - height) / 2), 0, bounds.height - height),
+    x: recentre(rect.x, rect.width, width, bounds.width),
+    y: recentre(rect.y, rect.height, height, bounds.height),
     width,
     height,
   };
@@ -240,8 +249,7 @@ export function arrowDelta(
 ): { dx: number; dy: number } {
   const [kx, ky] = KEY_VECTORS[key];
   if (target !== "move" && ratio !== null) {
-    const sx = signX(target);
-    const sy = signY(target);
+    const [sx, sy] = handleDirection(target);
     if (sx !== 0 && sy !== 0) {
       const direction = Math.sign(kx * sx + ky * sy);
       return { dx: direction * step * sx * ratio, dy: direction * step * sy };

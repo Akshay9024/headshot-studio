@@ -1,7 +1,5 @@
+import { HeadshotStudio } from "@/components/headshot-studio";
+
 export default function Home() {
-  return (
-    <main>
-      <div>Hello world!</div>
-    </main>
-  );
+  return <HeadshotStudio />;
 }
