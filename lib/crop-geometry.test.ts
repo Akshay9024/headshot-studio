@@ -212,15 +212,18 @@ test("resizing is continuous: 1 px of pointer travel never makes an edge jump", 
     const handle = pick(HANDLES);
     const angle = random() * 2 * Math.PI;
     const minSize = int(0, 200);
+    // Off-centre paths cross the gesture origin's diagonals, where axis-switching rules jump.
+    const originX = int(-300, 300);
+    const originY = int(-300, 300);
     // Locked edges derive the other side by dividing by the ratio, so one step can move it ⌈1/r⌉ px.
     const limit = ratio === null ? 1 : Math.ceil(1 / ratio) + 1;
-    let previous = start;
-    for (let distance = 1; distance <= 300; distance += 1) {
+    let previous = resizeRect(start, handle, originX, originY, b, ratio, minSize);
+    for (let distance = 1; distance <= 600; distance += 1) {
       const current = resizeRect(
         start,
         handle,
-        distance * Math.cos(angle),
-        distance * Math.sin(angle),
+        originX + distance * Math.cos(angle),
+        originY + distance * Math.sin(angle),
         b,
         ratio,
         minSize,
