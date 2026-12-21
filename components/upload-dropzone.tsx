@@ -11,7 +11,7 @@ type UploadDropzoneProps = {
 
 export function UploadDropzone({ draggingFiles, pendingName, error, onBrowse }: UploadDropzoneProps) {
   return (
-    <div className="flex max-w-md flex-col items-center gap-6 text-center">
+    <div className="flex w-full max-w-md min-w-0 flex-col items-center gap-6 text-center">
       <div
         aria-hidden
         className={`relative aspect-[4/5] w-36 rounded-sm border-[1.5px] transition-colors ${
@@ -31,7 +31,7 @@ export function UploadDropzone({ draggingFiles, pendingName, error, onBrowse }: 
         </p>
       </div>
       {pendingName ? (
-        <p role="status" className="h-11 text-[13px] leading-[2.75rem] text-ink-muted">
+        <p role="status" className="h-11 max-w-full truncate text-[13px] leading-[2.75rem] text-ink-muted">
           Loading {pendingName}…
         </p>
       ) : (

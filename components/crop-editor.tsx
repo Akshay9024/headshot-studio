@@ -14,16 +14,8 @@ import {
   type Size,
 } from "@/lib/crop-geometry";
 
-const HANDLES: readonly { handle: Handle; label: string }[] = [
-  { handle: "nw", label: "Resize from top-left corner" },
-  { handle: "n", label: "Resize from top edge" },
-  { handle: "ne", label: "Resize from top-right corner" },
-  { handle: "e", label: "Resize from right edge" },
-  { handle: "se", label: "Resize from bottom-right corner" },
-  { handle: "s", label: "Resize from bottom edge" },
-  { handle: "sw", label: "Resize from bottom-left corner" },
-  { handle: "w", label: "Resize from left edge" },
-];
+const HANDLES: readonly Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+const EDGE_LABELS: Partial<Record<Handle, string>> = { n: "Top edge", e: "Right edge", s: "Bottom edge", w: "Left edge" };
 const ARROW_KEYS: readonly ArrowKey[] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 const SIDE_NAMES: Record<ArrowKey, string> = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "top", ArrowDown: "bottom" };
 
@@ -55,17 +47,43 @@ export const describeCrop = (crop: Rect) =>
 
 function targetOf(element: EventTarget | null): Target {
   const value = element instanceof HTMLElement ? element.dataset.handle : undefined;
-  return HANDLES.find((entry) => entry.handle === value)?.handle ?? "move";
+  return HANDLES.find((handle) => handle === value) ?? "move";
 }
 
 function clampMessage(target: Target, key: ArrowKey): string {
   if (target === "move") return `At the ${SIDE_NAMES[key]} edge of the image`;
   const { dx: kx, dy: ky } = arrowDelta(key, 1, "move", null);
   const [sx, sy] = handleDirection(target);
-  const outward = kx * sx + ky * sy;
-  if (outward > 0) return "At the edge of the image";
-  if (outward < 0) return "Minimum size reached";
-  return `Use the ${sx !== 0 ? "left and right" : "up and down"} arrow keys for this edge`;
+  return kx * sx + ky * sy > 0 ? "At the edge of the image" : "Minimum size reached";
+}
+
+/**
+ * Edge handles are sliders. Top and bottom values count up from the image's bottom so that,
+ * as the slider pattern expects, Up/Right increase the value and also move the edge up.
+ */
+function edgeSlider(handle: Handle, crop: Rect, size: Size) {
+  const bottom = crop.y + crop.height;
+  const [value, max, where] =
+    handle === "e" ? [crop.x + crop.width, size.width, `Right edge at ${crop.x + crop.width} px`]
+    : handle === "w" ? [crop.x, size.width, `Left edge at ${crop.x} px`]
+    : handle === "n" ? [size.height - crop.y, size.height, `Top edge at ${crop.y} px from the top`]
+    : [size.height - bottom, size.height, `Bottom edge at ${bottom} px from the top`];
+  return { value, max, text: `${where}; crop ${crop.width} by ${crop.height} pixels` };
+}
+
+/** Maps slider keys to the spatial arrow they mean for this edge, with a step multiplier. */
+function sliderKey(handle: Handle, key: string, shift: boolean): { arrow: ArrowKey; multiplier: number } | null {
+  const horizontal = handle === "e" || handle === "w";
+  const increase: ArrowKey = horizontal ? "ArrowRight" : "ArrowUp";
+  const decrease: ArrowKey = horizontal ? "ArrowLeft" : "ArrowDown";
+  const base = shift ? 10 : 1;
+  if (key === "ArrowRight" || key === "ArrowUp") return { arrow: increase, multiplier: base };
+  if (key === "ArrowLeft" || key === "ArrowDown") return { arrow: decrease, multiplier: base };
+  if (key === "PageUp") return { arrow: increase, multiplier: 10 };
+  if (key === "PageDown") return { arrow: decrease, multiplier: 10 };
+  if (key === "End") return { arrow: increase, multiplier: Number.POSITIVE_INFINITY };
+  if (key === "Home") return { arrow: decrease, multiplier: Number.POSITIVE_INFINITY };
+  return null;
 }
 
 export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onEdit, onAnnounce }: CropEditorProps) {
@@ -73,6 +91,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
   const gestureRef = useRef<Gesture | null>(null);
   const [gesturing, setGesturing] = useState(false);
   const hintId = useId();
+  const valueId = useId();
 
   useEffect(() => {
     boxRef.current?.focus({ preventScroll: true });
@@ -134,21 +153,31 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const key = ARROW_KEYS.find((candidate) => candidate === event.key);
-    if (!key || gestureRef.current) return;
+    if (gestureRef.current) return;
+    const target = targetOf(event.target);
+    const isEdge = target !== "move" && EDGE_LABELS[target] !== undefined;
+    const arrow = ARROW_KEYS.find((candidate) => candidate === event.key);
+    const mapped =
+      target !== "move" && isEdge
+        ? sliderKey(target, event.key, event.shiftKey)
+        : arrow
+          ? { arrow, multiplier: event.shiftKey ? 10 : 1 }
+          : null;
+    if (!mapped) return;
     event.preventDefault();
     const metrics = measure();
     if (!metrics) return;
-    const target = targetOf(event.target);
-    const step = Math.max(1, Math.round(metrics.scaleX)) * (event.shiftKey ? 10 : 1);
-    const { dx, dy } = arrowDelta(key, step, target, ratio);
+    const unit = Math.max(1, Math.round(metrics.scaleX));
+    const step = Number.isFinite(mapped.multiplier) ? unit * mapped.multiplier : Math.max(size.width, size.height);
+    const { dx, dy } = arrowDelta(mapped.arrow, step, target, ratio);
     const next = transform(target, crop, dx, dy, metrics.minSize);
     if (sameRect(next, crop)) {
-      onAnnounce(clampMessage(target, key));
+      onAnnounce(clampMessage(target, mapped.arrow));
       return;
     }
     onEdit(next);
-    onAnnounce(describeCrop(next));
+    // Sliders announce their own value text; the crop body has no value, so announce it.
+    if (!isEdge) onAnnounce(describeCrop(next));
   }
 
   const placement = {
@@ -182,7 +211,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
           ref={boxRef}
           role="group"
           aria-label="Crop selection"
-          aria-describedby={hintId}
+          aria-describedby={`${valueId} ${hintId}`}
           tabIndex={0}
           className={`crop-box absolute ${gesturing ? "crop-thirds" : ""}`}
           style={placement}
@@ -193,14 +222,34 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
           onLostPointerCapture={endGesture}
           onKeyDown={handleKeyDown}
         >
-          {HANDLES.map(({ handle, label }) => (
-            <button key={handle} type="button" data-handle={handle} aria-label={label} className="crop-handle" />
-          ))}
+          {HANDLES.map((handle) => {
+            const label = EDGE_LABELS[handle];
+            if (!label) return <span key={handle} aria-hidden data-handle={handle} className="crop-handle" />;
+            const slider = edgeSlider(handle, crop, size);
+            return (
+              <div
+                key={handle}
+                role="slider"
+                tabIndex={0}
+                data-handle={handle}
+                aria-label={label}
+                aria-orientation={handle === "e" || handle === "w" ? "horizontal" : "vertical"}
+                aria-valuemin={0}
+                aria-valuemax={slider.max}
+                aria-valuenow={slider.value}
+                aria-valuetext={slider.text}
+                className="crop-handle"
+              />
+            );
+          })}
         </div>
       </div>
+      <p id={valueId} className="sr-only">
+        Crop {describeCrop(crop)}.
+      </p>
       <p id={hintId} className="sr-only">
-        Drag to move the crop, or drag a corner or edge to resize it. With the keyboard, arrow keys move the
-        crop or the focused handle; hold Shift for larger steps.
+        Drag to move the crop, or drag a corner or edge to resize it. With the keyboard, arrow keys move the crop;
+        Tab to the four edge sliders to resize. Hold Shift for larger steps.
       </p>
     </div>
   );

@@ -30,7 +30,8 @@ type LoadedImage = {
   suggestion: Rect;
 };
 type Pending = { name: string; url: string | null };
-type ExportResult = { tone: "success" | "error"; message: string };
+/** `source` is the image URL the export was taken from; results for a replaced image are not shown. */
+type ExportResult = { source: string; tone: "success" | "error"; message: string };
 /** The last crop the user set by hand (or load/Reset), and the mode it was set in. Presets derive from it. */
 type Framing = { rect: Rect; aspect: AspectId };
 
@@ -40,13 +41,13 @@ function ErrorMessage({ message, onDismiss }: { message: string; onDismiss: () =
   return (
     <div
       role="alert"
-      className="flex items-start gap-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-left text-[13px] text-danger"
+      className="flex items-start gap-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-1 text-left text-[13px] text-danger"
     >
-      <p className="flex-1 py-0.5">{message}</p>
+      <p className="min-w-0 flex-1 py-1.5 wrap-anywhere">{message}</p>
       <button
         type="button"
         onClick={onDismiss}
-        className="shrink-0 rounded px-1.5 py-0.5 text-xs text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-amber"
+        className="-my-1 min-h-8 shrink-0 rounded px-2 text-xs text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-amber any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
       >
         Dismiss
       </button>
@@ -61,7 +62,7 @@ export function HeadshotStudio() {
   const [format, setFormat] = useState<ExportType>("image/jpeg");
   const [pending, setPending] = useState<Pending | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
+  const [exportingFrom, setExportingFrom] = useState<string | null>(null);
   const [exportResult, setExportResult] = useState<ExportResult | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [draggingFiles, setDraggingFiles] = useState(false);
@@ -153,6 +154,7 @@ export function HeadshotStudio() {
     setFormat(checked.kind === "jpeg" ? "image/jpeg" : "image/png");
     setExportResult(null);
     setPending(null);
+    announce(`${file.name} loaded. AI suggestion: ${describeCrop(suggestion)}`);
   }
 
   function handleEdit(next: Rect) {
@@ -182,24 +184,26 @@ export function HeadshotStudio() {
   }
 
   async function handleExport() {
-    if (!image || !crop || exporting || pending) return;
+    if (!image || !crop || pending || exportingFrom === image.url) return;
     const snapshot = { image, crop, format };
-    setExporting(true);
+    const source = snapshot.image.url;
+    setExportingFrom(source);
     setExportResult(null);
     try {
       const blob = await exportCrop(snapshot.image.element, snapshot.crop, snapshot.format);
       const fileName = exportFileName(snapshot.image.name, snapshot.crop, snapshot.format);
       downloadBlob(blob, fileName);
-      setExportResult({ tone: "success", message: `Download started: ${fileName}` });
+      setExportResult({ source, tone: "success", message: `Download started: ${fileName}` });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Export failed. Please try again.";
-      setExportResult({ tone: "error", message });
+      setExportResult({ source, tone: "error", message });
     } finally {
-      setExporting(false);
+      setExportingFrom((current) => (current === source ? null : current));
     }
   }
 
   const openPicker = () => inputRef.current?.click();
+  const result = exportResult && image && exportResult.source === image.url ? exportResult : null;
   const uploadErrorMessage = uploadError && (
     <ErrorMessage message={uploadError} onDismiss={() => setUploadError(null)} />
   );
@@ -234,7 +238,7 @@ export function HeadshotStudio() {
         <>
           {uploadErrorMessage && <div className="border-b border-hairline bg-panel px-5 py-2">{uploadErrorMessage}</div>}
           <main className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
-            <section aria-label="Crop editor" className="relative min-h-64 flex-1 p-6">
+            <section aria-label="Crop editor" className="relative min-h-64 flex-1 overflow-clip p-6">
               <CropEditor
                 key={image.url}
                 imageUrl={image.url}
@@ -265,17 +269,19 @@ export function HeadshotStudio() {
                 aspect={aspect}
                 format={format}
                 isSuggested={aspect === SUGGESTED_ASPECT && sameRect(crop, image.suggestion)}
-                exporting={exporting}
+                exporting={exportingFrom === image.url}
                 pendingName={pending?.name ?? null}
-                exportFeedback={
-                  <>
-                    <p role="status" className="text-xs text-ink-muted">
-                      {exportResult?.tone === "success" ? exportResult.message : ""}
-                    </p>
-                    {exportResult?.tone === "error" && (
-                      <ErrorMessage message={exportResult.message} onDismiss={() => setExportResult(null)} />
-                    )}
-                  </>
+                exportStatus={
+                  pending
+                    ? `Export is available once ${pending.name} has loaded.`
+                    : result?.tone === "success"
+                      ? result.message
+                      : ""
+                }
+                exportError={
+                  result?.tone === "error" && (
+                    <ErrorMessage message={result.message} onDismiss={() => setExportResult(null)} />
+                  )
                 }
                 onAspectChange={handleAspectChange}
                 onFormatChange={setFormat}

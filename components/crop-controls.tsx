@@ -18,7 +18,8 @@ type CropControlsProps = {
   isSuggested: boolean;
   exporting: boolean;
   pendingName: string | null;
-  exportFeedback: ReactNode;
+  exportStatus: string;
+  exportError: ReactNode;
   onAspectChange: (aspect: AspectId) => void;
   onFormatChange: (format: ExportType) => void;
   onReset: () => void;
@@ -74,7 +75,7 @@ export function CropControls(props: CropControlsProps) {
   const lowResolution = Math.min(crop.width, crop.height) < LOW_RESOLUTION_SIDE;
 
   return (
-    <div className="flex flex-col gap-5 p-5 md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:gap-x-6 lg:grid lg:h-full lg:grid-rows-[minmax(8rem,18rem)_repeat(6,auto)] lg:content-start">
+    <div className="flex flex-col gap-5 p-5 md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:gap-x-6 lg:grid lg:h-full lg:grid-rows-[minmax(8rem,18rem)_repeat(6,auto)] lg:content-start lg:*:min-w-0">
       <section aria-label="Output preview" className="flex flex-col gap-2 md:max-lg:row-span-5 lg:row-span-2 lg:grid lg:grid-rows-[subgrid]">
         <div className="grid h-[clamp(8rem,26dvh,15rem)] place-items-center @container-size lg:h-auto">
           <div
@@ -102,11 +103,9 @@ export function CropControls(props: CropControlsProps) {
           <p className="text-center font-mono text-[13px] text-ink tabular-nums">
             {crop.width} × {crop.height} px <span className="text-ink-subtle">· {keepsAlpha ? "PNG" : "JPEG"}</span>
           </p>
-          {lowResolution && (
-            <p className="text-center text-xs text-ink-muted">
-              Under {LOW_RESOLUTION_SIDE} px on the short side; may look soft in print.
-            </p>
-          )}
+          <p className="min-h-4 truncate text-center text-xs text-ink-muted">
+            {lowResolution ? `Low resolution: under ${LOW_RESOLUTION_SIDE} px` : ""}
+          </p>
         </div>
       </section>
 
@@ -146,8 +145,8 @@ export function CropControls(props: CropControlsProps) {
           <p className={`text-xs ${isSuggested ? "text-amber" : "text-ink-subtle"}`}>{isSuggested ? "Applied" : "Edited"}</p>
         </div>
         <p className="text-xs leading-relaxed text-ink-subtle">
-          A fixed rule, not face detection: a centred 4:5 crop, 60% of the photo&apos;s height, with the face
-          assumed in the upper third.
+          A fixed rule, not face detection: a centred 4:5 crop up to 60% of the photo&apos;s height, with the
+          face assumed in the upper third.
         </p>
         <button
           type="button"
@@ -165,17 +164,15 @@ export function CropControls(props: CropControlsProps) {
           onClick={props.onExport}
           disabled={exporting || pendingName !== null}
           aria-busy={exporting}
-          aria-describedby={pendingName ? "export-wait" : undefined}
+          aria-describedby={pendingName ? "export-status" : undefined}
           className={`h-11 rounded-lg bg-paper text-sm font-medium text-stage transition-colors hover:bg-white disabled:cursor-not-allowed disabled:bg-raised disabled:text-ink-subtle ${focusRing}`}
         >
           {exporting ? "Exporting…" : "Export cropped image"}
         </button>
-        {pendingName && (
-          <p id="export-wait" className="text-xs text-ink-muted">
-            Export is available once {pendingName} has loaded.
-          </p>
-        )}
-        {props.exportFeedback}
+        <p id="export-status" role="status" className="min-h-4 truncate text-xs text-ink-muted">
+          {props.exportStatus}
+        </p>
+        {props.exportError}
       </div>
       <p className="text-xs text-ink-subtle">Processed on this device. Nothing is uploaded.</p>
     </div>

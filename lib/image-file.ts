@@ -21,8 +21,10 @@ async function detectKind(file: Blob): Promise<ImageKind | null> {
 
 export async function checkImageFile(file: File): Promise<{ kind: ImageKind } | { error: string }> {
   if (file.size > MAX_BYTES) {
-    const megabytes = (Math.ceil(file.size / 100_000) / 10).toFixed(1);
-    return { error: `${file.name} is ${megabytes} MB. The limit is 10 MB.` };
+    // One decimal would show a file just over the limit as "10.0 MB", so near the limit report exact bytes.
+    const size =
+      file.size < 10_050_000 ? `${file.size.toLocaleString("en-US")} bytes` : `${(file.size / 1_000_000).toFixed(1)} MB`;
+    return { error: `${file.name} is ${size}. The limit is 10 MB (10,000,000 bytes).` };
   }
   const kind = await detectKind(file);
   return kind ? { kind } : { error: `${file.name} isn't a JPEG, PNG or WebP image.` };

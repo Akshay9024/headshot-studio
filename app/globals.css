@@ -37,7 +37,7 @@
   }
 }
 
-/* Hit targets reach --half outside the outline and at most a quarter of the crop inside, so the middle stays draggable. */
+/* Each target is --handle deep: at most a quarter of the crop inside (keeping the middle draggable), the rest outside. */
 .crop-box {
   --handle: 24px;
   --half: calc(var(--handle) / 2);
@@ -62,6 +62,8 @@
 .crop-handle {
   --in-x: min(var(--half), 25cqw);
   --in-y: min(var(--half), 25cqh);
+  --out-x: calc(var(--handle) - var(--in-x));
+  --out-y: calc(var(--handle) - var(--in-y));
   position: absolute;
   touch-action: none;
 }
@@ -83,8 +85,8 @@
 }
 
 .crop-handle:is([data-handle="nw"], [data-handle="ne"], [data-handle="se"], [data-handle="sw"]) {
-  width: calc(var(--half) + var(--in-x));
-  height: calc(var(--half) + var(--in-y));
+  width: var(--handle);
+  height: var(--handle);
 }
 
 .crop-handle:is([data-handle="nw"], [data-handle="ne"], [data-handle="se"], [data-handle="sw"])::after {
@@ -94,49 +96,49 @@
 }
 
 .crop-handle[data-handle="nw"] {
-  left: calc(-1 * var(--half));
-  top: calc(-1 * var(--half));
+  left: calc(-1 * var(--out-x));
+  top: calc(-1 * var(--out-y));
   cursor: nwse-resize;
 }
 .crop-handle[data-handle="nw"]::after {
-  left: calc(var(--half) - 3px);
-  top: calc(var(--half) - 3px);
+  left: calc(var(--out-x) - 3px);
+  top: calc(var(--out-y) - 3px);
   border-left-width: 3px;
   border-top-width: 3px;
 }
 
 .crop-handle[data-handle="ne"] {
-  right: calc(-1 * var(--half));
-  top: calc(-1 * var(--half));
+  right: calc(-1 * var(--out-x));
+  top: calc(-1 * var(--out-y));
   cursor: nesw-resize;
 }
 .crop-handle[data-handle="ne"]::after {
-  right: calc(var(--half) - 3px);
-  top: calc(var(--half) - 3px);
+  right: calc(var(--out-x) - 3px);
+  top: calc(var(--out-y) - 3px);
   border-right-width: 3px;
   border-top-width: 3px;
 }
 
 .crop-handle[data-handle="se"] {
-  right: calc(-1 * var(--half));
-  bottom: calc(-1 * var(--half));
+  right: calc(-1 * var(--out-x));
+  bottom: calc(-1 * var(--out-y));
   cursor: nwse-resize;
 }
 .crop-handle[data-handle="se"]::after {
-  right: calc(var(--half) - 3px);
-  bottom: calc(var(--half) - 3px);
+  right: calc(var(--out-x) - 3px);
+  bottom: calc(var(--out-y) - 3px);
   border-right-width: 3px;
   border-bottom-width: 3px;
 }
 
 .crop-handle[data-handle="sw"] {
-  left: calc(-1 * var(--half));
-  bottom: calc(-1 * var(--half));
+  left: calc(-1 * var(--out-x));
+  bottom: calc(-1 * var(--out-y));
   cursor: nesw-resize;
 }
 .crop-handle[data-handle="sw"]::after {
-  left: calc(var(--half) - 3px);
-  bottom: calc(var(--half) - 3px);
+  left: calc(var(--out-x) - 3px);
+  bottom: calc(var(--out-y) - 3px);
   border-left-width: 3px;
   border-bottom-width: 3px;
 }
@@ -144,7 +146,7 @@
 .crop-handle:is([data-handle="n"], [data-handle="s"]) {
   left: var(--in-x);
   right: var(--in-x);
-  height: calc(var(--half) + var(--in-y));
+  height: var(--handle);
   cursor: ns-resize;
 }
 .crop-handle:is([data-handle="n"], [data-handle="s"])::after {
@@ -156,22 +158,22 @@
   translate: -50% 0;
 }
 .crop-handle[data-handle="n"] {
-  top: calc(-1 * var(--half));
+  top: calc(-1 * var(--out-y));
 }
 .crop-handle[data-handle="n"]::after {
-  top: calc(var(--half) - 2.75px);
+  top: calc(var(--out-y) - 2.75px);
 }
 .crop-handle[data-handle="s"] {
-  bottom: calc(-1 * var(--half));
+  bottom: calc(-1 * var(--out-y));
 }
 .crop-handle[data-handle="s"]::after {
-  bottom: calc(var(--half) - 2.75px);
+  bottom: calc(var(--out-y) - 2.75px);
 }
 
 .crop-handle:is([data-handle="e"], [data-handle="w"]) {
   top: var(--in-y);
   bottom: var(--in-y);
-  width: calc(var(--half) + var(--in-x));
+  width: var(--handle);
   cursor: ew-resize;
 }
 .crop-handle:is([data-handle="e"], [data-handle="w"])::after {
@@ -183,16 +185,16 @@
   translate: 0 -50%;
 }
 .crop-handle[data-handle="e"] {
-  right: calc(-1 * var(--half));
+  right: calc(-1 * var(--out-x));
 }
 .crop-handle[data-handle="e"]::after {
-  right: calc(var(--half) - 2.75px);
+  right: calc(var(--out-x) - 2.75px);
 }
 .crop-handle[data-handle="w"] {
-  left: calc(-1 * var(--half));
+  left: calc(-1 * var(--out-x));
 }
 .crop-handle[data-handle="w"]::after {
-  left: calc(var(--half) - 2.75px);
+  left: calc(var(--out-x) - 2.75px);
 }
 
 .crop-thirds::before,
