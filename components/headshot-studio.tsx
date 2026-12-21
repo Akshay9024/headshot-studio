@@ -122,7 +122,7 @@ export function HeadshotStudio() {
   }
 
   async function handleExport() {
-    if (!image || !crop || exporting) return;
+    if (!image || !crop || exporting || pending) return;
     const snapshot = { image, crop, format };
     setExporting(true);
     try {

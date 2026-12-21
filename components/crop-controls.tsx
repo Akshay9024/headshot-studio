@@ -92,12 +92,18 @@ export function CropControls(props: CropControlsProps) {
         <button
           type="button"
           onClick={props.onExport}
-          disabled={exporting}
+          disabled={exporting || pending !== null}
           aria-busy={exporting}
-          className={`rounded-lg bg-sky-400 px-3 py-2.5 text-sm font-medium text-neutral-950 hover:bg-sky-300 disabled:opacity-60 ${focusRing}`}
+          aria-describedby={pending ? "export-wait" : undefined}
+          className={`rounded-lg bg-sky-400 px-3 py-2.5 text-sm font-medium text-neutral-950 hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`}
         >
           {exporting ? "Exporting…" : "Export cropped image"}
         </button>
+        {pending && (
+          <p id="export-wait" className="text-xs text-neutral-400">
+            Export is available once {pending.name} has loaded.
+          </p>
+        )}
       </div>
     </div>
   );
