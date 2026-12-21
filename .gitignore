@@ -8,7 +8,7 @@
 # Production output
 /build/
 /dist/
-
+graphify-out
 # Testing and coverage
 /coverage/
 /.nyc_output/
