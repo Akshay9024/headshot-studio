@@ -60,8 +60,9 @@
 }
 
 .crop-handle {
-  --in-x: min(var(--half), 25cqw);
-  --in-y: min(var(--half), 25cqh);
+  /* Inward reach also leaves edge bands at least 24px long (WCAG 2.5.8) when the crop is that large. */
+  --in-x: max(0px, min(var(--half), 25cqw, (100cqw - 24px) / 2));
+  --in-y: max(0px, min(var(--half), 25cqh, (100cqh - 24px) / 2));
   --out-x: calc(var(--handle) - var(--in-x));
   --out-y: calc(var(--handle) - var(--in-y));
   position: absolute;

@@ -30,8 +30,7 @@ type LoadedImage = {
   suggestion: Rect;
 };
 type Pending = { name: string; url: string | null };
-/** `source` is the image URL the export was taken from; results for a replaced image are not shown. */
-type ExportResult = { source: string; tone: "success" | "error"; message: string };
+type ExportResult = { tone: "success" | "error"; message: string };
 /** The last crop the user set by hand (or load/Reset), and the mode it was set in. Presets derive from it. */
 type Framing = { rect: Rect; aspect: AspectId };
 
@@ -69,6 +68,7 @@ export function HeadshotStudio() {
   const inputRef = useRef<HTMLInputElement>(null);
   const cropBoxRef = useRef<HTMLDivElement>(null);
   const loadSeq = useRef(0);
+  const loadedUrl = useRef<string | null>(null);
   const ownedUrls = useRef(new Set<string>());
   const framing = useRef<Framing | null>(null);
   const dragDepth = useRef(0);
@@ -92,11 +92,11 @@ export function HeadshotStudio() {
     return () => window.clearTimeout(timer);
   }, [exportResult]);
 
-  /** Debounced so key repeat doesn't flood screen readers; clearing first lets identical messages repeat. */
-  function announce(text: string) {
+  /** Debounced so key repeat doesn't flood screen readers; clearing first lets identical messages repeat. `null` only cancels. */
+  function announce(text: string | null) {
     window.clearTimeout(announceTimer.current);
     setAnnouncement("");
-    announceTimer.current = window.setTimeout(() => setAnnouncement(text), 300);
+    if (text) announceTimer.current = window.setTimeout(() => setAnnouncement(text), 300);
   }
 
   function release(url: string) {
@@ -148,6 +148,7 @@ export function HeadshotStudio() {
     for (const owned of ownedUrls.current) if (owned !== url) release(owned);
     const suggestion = suggestCrop(size, SUGGESTED_RATIO);
     framing.current = { rect: suggestion, aspect: SUGGESTED_ASPECT };
+    loadedUrl.current = url;
     setImage({ url, element, name: file.name, kind: checked.kind, ...size, suggestion });
     setCrop(suggestion);
     setAspect(SUGGESTED_ASPECT);
@@ -193,17 +194,17 @@ export function HeadshotStudio() {
       const blob = await exportCrop(snapshot.image.element, snapshot.crop, snapshot.format);
       const fileName = exportFileName(snapshot.image.name, snapshot.crop, snapshot.format);
       downloadBlob(blob, fileName);
-      setExportResult({ source, tone: "success", message: `Download started: ${fileName}` });
+      // An export that finishes after its image was replaced still downloads, but must not overwrite newer feedback.
+      if (loadedUrl.current === source) setExportResult({ tone: "success", message: `Download started: ${fileName}` });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Export failed. Please try again.";
-      setExportResult({ source, tone: "error", message });
+      if (loadedUrl.current === source) setExportResult({ tone: "error", message });
     } finally {
       setExportingFrom((current) => (current === source ? null : current));
     }
   }
 
   const openPicker = () => inputRef.current?.click();
-  const result = exportResult && image && exportResult.source === image.url ? exportResult : null;
   const uploadErrorMessage = uploadError && (
     <ErrorMessage message={uploadError} onDismiss={() => setUploadError(null)} />
   );
@@ -274,13 +275,13 @@ export function HeadshotStudio() {
                 exportStatus={
                   pending
                     ? `Export is available once ${pending.name} has loaded.`
-                    : result?.tone === "success"
-                      ? result.message
+                    : exportResult?.tone === "success"
+                      ? exportResult.message
                       : ""
                 }
                 exportError={
-                  result?.tone === "error" && (
-                    <ErrorMessage message={result.message} onDismiss={() => setExportResult(null)} />
+                  exportResult?.tone === "error" && (
+                    <ErrorMessage message={exportResult.message} onDismiss={() => setExportResult(null)} />
                   )
                 }
                 onAspectChange={handleAspectChange}

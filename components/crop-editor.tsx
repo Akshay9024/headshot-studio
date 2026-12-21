@@ -31,6 +31,8 @@ type Gesture = {
   minSize: number;
 };
 
+type Metrics = { scaleX: number; scaleY: number; minSize: number };
+
 type CropEditorProps = {
   imageUrl: string;
   imageName: string;
@@ -39,7 +41,8 @@ type CropEditorProps = {
   ratio: number | null;
   boxRef: RefObject<HTMLDivElement | null>;
   onEdit: (crop: Rect) => void;
-  onAnnounce: (text: string) => void;
+  /** `null` cancels any pending announcement. */
+  onAnnounce: (text: string | null) => void;
 };
 
 export const describeCrop = (crop: Rect) =>
@@ -61,14 +64,33 @@ function clampMessage(target: Target, key: ArrowKey): string {
  * Edge handles are sliders. Top and bottom values count up from the image's bottom so that,
  * as the slider pattern expects, Up/Right increase the value and also move the edge up.
  */
-function edgeSlider(handle: Handle, crop: Rect, size: Size) {
+function sliderValue(handle: Handle, rect: Rect, size: Size): number {
+  if (handle === "e") return rect.x + rect.width;
+  if (handle === "w") return rect.x;
+  if (handle === "n") return size.height - rect.y;
+  return size.height - (rect.y + rect.height);
+}
+
+/** A delta larger than any reachable edge travel, so the geometry clamps it to the true limit. */
+const farDistance = (size: Size) => 2 * Math.max(size.width, size.height);
+
+function edgeSlider(handle: Handle, crop: Rect, size: Size, ratio: number | null, minSize: number) {
+  const [sx, sy] = handleDirection(handle);
+  const far = farDistance(size);
+  const grown = sliderValue(handle, resizeRect(crop, handle, sx * far, sy * far, size, ratio, minSize), size);
+  const shrunk = sliderValue(handle, resizeRect(crop, handle, -sx * far, -sy * far, size, ratio, minSize), size);
   const bottom = crop.y + crop.height;
-  const [value, max, where] =
-    handle === "e" ? [crop.x + crop.width, size.width, `Right edge at ${crop.x + crop.width} px`]
-    : handle === "w" ? [crop.x, size.width, `Left edge at ${crop.x} px`]
-    : handle === "n" ? [size.height - crop.y, size.height, `Top edge at ${crop.y} px from the top`]
-    : [size.height - bottom, size.height, `Bottom edge at ${bottom} px from the top`];
-  return { value, max, text: `${where}; crop ${crop.width} by ${crop.height} pixels` };
+  const where =
+    handle === "e" ? `Right edge at ${crop.x + crop.width} px`
+    : handle === "w" ? `Left edge at ${crop.x} px`
+    : handle === "n" ? `Top edge at ${crop.y} px from the top`
+    : `Bottom edge at ${bottom} px from the top`;
+  return {
+    value: sliderValue(handle, crop, size),
+    min: Math.min(grown, shrunk),
+    max: Math.max(grown, shrunk),
+    text: `${where}; crop ${crop.width} by ${crop.height} pixels`,
+  };
 }
 
 /** Maps slider keys to the spatial arrow they mean for this edge, with a step multiplier. */
@@ -90,6 +112,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
   const frameRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const [gesturing, setGesturing] = useState(false);
+  const [metrics, setMetrics] = useState<Metrics | null>(null);
   const hintId = useId();
   const valueId = useId();
 
@@ -97,17 +120,21 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
     boxRef.current?.focus({ preventScroll: true });
   }, [boxRef]);
 
-  /** Image pixels per CSS pixel, and the minimum crop (two handle sizes on screen) in image pixels. */
-  function measure() {
+  // Scale and minimum size come from the observed frame size, so pointer moves never read layout.
+  useEffect(() => {
     const frame = frameRef.current;
     const box = boxRef.current;
-    if (!frame || !box) return null;
-    const bounds = frame.getBoundingClientRect();
-    if (bounds.width === 0 || bounds.height === 0) return null;
-    const scaleX = size.width / bounds.width;
-    const handleSize = parseFloat(getComputedStyle(box).getPropertyValue("--handle")) || 0;
-    return { scaleX, scaleY: size.height / bounds.height, minSize: 2 * handleSize * scaleX };
-  }
+    if (!frame || !box) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width === 0 || height === 0) return;
+      const scaleX = size.width / width;
+      const handleSize = parseFloat(getComputedStyle(box).getPropertyValue("--handle")) || 0;
+      setMetrics({ scaleX, scaleY: size.height / height, minSize: 2 * handleSize * scaleX });
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [boxRef, size.width, size.height]);
 
   function transform(target: Target, start: Rect, dx: number, dy: number, minSize: number): Rect {
     return target === "move"
@@ -116,9 +143,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
   }
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (gestureRef.current || !event.isPrimary || event.button !== 0) return;
-    const metrics = measure();
-    if (!metrics) return;
+    if (gestureRef.current || !event.isPrimary || event.button !== 0 || !metrics) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     gestureRef.current = {
       pointerId: event.pointerId,
@@ -165,10 +190,9 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
           : null;
     if (!mapped) return;
     event.preventDefault();
-    const metrics = measure();
     if (!metrics) return;
     const unit = Math.max(1, Math.round(metrics.scaleX));
-    const step = Number.isFinite(mapped.multiplier) ? unit * mapped.multiplier : Math.max(size.width, size.height);
+    const step = Number.isFinite(mapped.multiplier) ? unit * mapped.multiplier : farDistance(size);
     const { dx, dy } = arrowDelta(mapped.arrow, step, target, ratio);
     const next = transform(target, crop, dx, dy, metrics.minSize);
     if (sameRect(next, crop)) {
@@ -176,8 +200,8 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
       return;
     }
     onEdit(next);
-    // Sliders announce their own value text; the crop body has no value, so announce it.
-    if (!isEdge) onAnnounce(describeCrop(next));
+    // Sliders announce their own value text, so only cancel anything stale; the crop body has no value.
+    onAnnounce(isEdge ? null : describeCrop(next));
   }
 
   const placement = {
@@ -225,7 +249,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
           {HANDLES.map((handle) => {
             const label = EDGE_LABELS[handle];
             if (!label) return <span key={handle} aria-hidden data-handle={handle} className="crop-handle" />;
-            const slider = edgeSlider(handle, crop, size);
+            const slider = edgeSlider(handle, crop, size, ratio, metrics?.minSize ?? 0);
             return (
               <div
                 key={handle}
@@ -234,7 +258,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
                 data-handle={handle}
                 aria-label={label}
                 aria-orientation={handle === "e" || handle === "w" ? "horizontal" : "vertical"}
-                aria-valuemin={0}
+                aria-valuemin={slider.min}
                 aria-valuemax={slider.max}
                 aria-valuenow={slider.value}
                 aria-valuetext={slider.text}
