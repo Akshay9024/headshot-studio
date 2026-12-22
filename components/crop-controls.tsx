@@ -114,7 +114,7 @@ export function CropControls(props: CropControlsProps) {
           <p className={`text-xs font-medium ${isSuggested ? "text-amber" : "text-ink-muted"}`}>{isSuggested ? "Applied" : "Edited"}</p>
         </div>
         <p className="text-[13px] leading-[18px] text-ink-muted">
-          A fixed 4:5 crop near the upper centre, up to 60% of the photo’s height.
+          No face detection: a fixed 4:5 crop from the image size, centred near the top.
         </p>
         <button
           type="button"

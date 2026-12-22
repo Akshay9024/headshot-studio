@@ -91,8 +91,9 @@
 }
 
 .crop-handle:is([data-handle="nw"], [data-handle="ne"], [data-handle="se"], [data-handle="sw"])::after {
-  width: min(19px, 36cqw);
-  height: min(19px, 36cqh);
+  /* Ends 1px inside the corner's hit area so the arms never sit over an edge target. */
+  width: min(19px, var(--in-x) + 2px);
+  height: min(19px, var(--in-y) + 2px);
   border: 0 solid #fff;
 }
 

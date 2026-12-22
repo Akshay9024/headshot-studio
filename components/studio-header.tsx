@@ -36,7 +36,7 @@ export function StudioHeader({ source, pending, onReplace }: StudioHeaderProps) 
       </h1>
       {shown ? (
         <div className="flex min-w-0 flex-1 items-center gap-3 sm:border-l sm:border-hairline sm:pl-5">
-          <div className="size-9 shrink-0 overflow-hidden rounded-md bg-raised max-[400px]:hidden">
+          <div className="size-9 shrink-0 overflow-hidden rounded-md bg-raised max-[375px]:hidden">
             {shown.url && <Thumbnail url={shown.url} />}
           </div>
           <div className="min-w-0 flex-1">

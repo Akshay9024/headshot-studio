@@ -238,7 +238,7 @@ export function HeadshotStudio() {
       {image && crop ? (
         <>
           {uploadErrorMessage && <div className="border-b border-hairline bg-panel px-5 py-2">{uploadErrorMessage}</div>}
-          <main className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <main className="flex min-h-0 flex-1 flex-col has-[.crop-thirds]:select-none lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
             <section aria-label="Crop editor" className="relative min-h-64 flex-1 overflow-clip p-6 max-md:min-h-[max(16rem,60svh)]">
               <CropEditor
                 key={image.url}
