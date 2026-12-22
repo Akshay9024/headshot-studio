@@ -212,7 +212,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
   };
 
   return (
-    <div className="grid size-full place-items-center @container-size">
+    <div className="absolute inset-6 grid place-items-center @container-size">
       <div
         ref={frameRef}
         className="relative select-none"
