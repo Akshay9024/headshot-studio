@@ -195,7 +195,7 @@ export function HeadshotStudio() {
       const fileName = exportFileName(snapshot.image.name, snapshot.crop, snapshot.format);
       downloadBlob(blob, fileName);
       // An export that finishes after its image was replaced still downloads, but must not overwrite newer feedback.
-      if (loadedUrl.current === source) setExportResult({ tone: "success", message: `Download started: ${fileName}` });
+      if (loadedUrl.current === source) setExportResult({ tone: "success", message: `Download started:\n${fileName}` });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Export failed. Please try again.";
       if (loadedUrl.current === source) setExportResult({ tone: "error", message });

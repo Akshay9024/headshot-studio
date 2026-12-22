@@ -9,6 +9,7 @@
 /build/
 /dist/
 graphify-out
+AGENTS.md
 # Testing and coverage
 /coverage/
 /.nyc_output/
