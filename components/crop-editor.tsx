@@ -24,6 +24,8 @@ type Gesture = {
   pointerId: number;
   target: Target;
   start: Rect;
+  /** Last rect sent to onEdit; the `crop` prop can lag a render behind during fast moves. */
+  latest: Rect;
   originX: number;
   originY: number;
   scaleX: number;
@@ -149,6 +151,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
       pointerId: event.pointerId,
       target: targetOf(event.target),
       start: crop,
+      latest: crop,
       originX: event.clientX,
       originY: event.clientY,
       ...metrics,
@@ -166,7 +169,9 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
       (event.clientY - gesture.originY) * gesture.scaleY,
       gesture.minSize,
     );
-    if (!sameRect(next, crop)) onEdit(next);
+    if (sameRect(next, gesture.latest)) return;
+    gesture.latest = next;
+    onEdit(next);
   }
 
   function endGesture(event: PointerEvent<HTMLDivElement>) {
@@ -174,7 +179,7 @@ export function CropEditor({ imageUrl, imageName, size, crop, ratio, boxRef, onE
     if (gesture?.pointerId !== event.pointerId) return;
     gestureRef.current = null;
     setGesturing(false);
-    if (!sameRect(gesture.start, crop)) onAnnounce(describeCrop(crop));
+    if (!sameRect(gesture.start, gesture.latest)) onAnnounce(describeCrop(gesture.latest));
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
